@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block title %}Посещаемость — AI Mektep{% endblock %}
+{% block page_title %}Учёт посещаемости{% endblock %}
+
+{% block sidebar_links %}
+<a href="/teacher" class="sidebar-link text-white/70"><i class="fas fa-home w-5"></i><span x-show="sidebarOpen">Главная</span></a>
+<a href="/teacher/journal" class="sidebar-link text-white/70"><i class="fas fa-book w-5"></i><span x-show="sidebarOpen">Журнал оценок</span></a>
+<a href="/teacher/attendance" class="sidebar-link active"><i class="fas fa-calendar-check w-5"></i><span x-show="sidebarOpen">Посещаемость</span></a>
+<a href="/teacher/schedule" class="sidebar-link text-white/70"><i class="fas fa-clock w-5"></i><span x-show="sidebarOpen">Расписание</span></a>
+<a href="/teacher/ai" class="sidebar-link text-white/70"><i class="fas fa-robot w-5"></i><span x-show="sidebarOpen">AI-помощник</span></a>
+{% endblock %}
+
+{% block content %}
+<div x-data="attendance()" x-init="init()">
+
+  <!-- Controls -->
+  <div class="card mb-6">
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 items-end">
+      <div>
+        <label class="block text-xs font-medium text-gray-600 mb-1">Класс</label>
+        <select class="select" x-model="classId" @change="loadStudents()">
+          <option value="">Выберите класс</option>
+          {% for c in classes %}
+          <option value="{{ c.id }}">{{ c.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-gray-600 mb-1">Дата</label>
+        <input type="date" class="input" x-model="date"/>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-gray-600 mb-1">Урок №</label>
+        <select class="select" x-model="lesson">
+          <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+          <option value="4">4</option><option value="5">5</option><option value="6">6</option>
+          <option value="7">7</option>
+        </select>
+      </div>
+      <div class="flex gap-2">
+        <button @click="loadStudents()" class="btn-secondary flex-1"><i class="fas fa-sync mr-1"></i>Загрузить</button>
+        <button @click="saveAll()" class="btn-primary flex-1" :disabled="!students.length">
+          <i class="fas fa-save mr-1"></i>Сохранить
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mark all buttons -->
+  <div x-show="students.length > 0" class="flex gap-2 mb-4">
+    <button @click="markAll('present')" class="text-xs bg-green-100 text-green-700 hover:bg-green-200 px-3 py-1.5 rounded-lg">
+      <i class="fas fa-check-circle mr-1"></i>Все присутствуют
+    </button>
+    <button @click="markAll('absent_unexcused')" class="text-xs bg-red-100 text-red-700 hover:bg-red-200 px-3 py-1.5 rounded-lg">
+      <i class="fas fa-times-circle mr-1"></i>Все отсутствуют
+    </button>
+    <span class="ml-auto text-sm text-gray-500">
+      Присутствует: <strong x-text="presentCount"></strong> / <strong x-text="students.length"></strong>
+    </span>
+  </div>
+
+  <!-- Students list -->
+  <div class="card">
+    <div class="space-y-2" x-show="students.length > 0">
+      <template x-for="(s, i) in students" :key="s.id">
+        <div class="flex items-center gap-4 p-3 rounded-xl hover:bg-gray-50 transition-colors border border-gray-100">
+          <span class="w-7 h-7 bg-blue-100 text-blue-700 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0"
+                x-text="i+1"></span>
+          <span class="flex-1 text-sm font-medium text-gray-800" x-text="s.full_name"></span>
+          <div class="flex gap-2">
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input type="radio" :name="'att_'+s.id" value="present" x-model="s.status"
+                     class="text-green-500 focus:ring-green-400"/>
+              <span class="text-xs text-green-700">Присутствует</span>
+            </label>
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input type="radio" :name="'att_'+s.id" value="absent_sick" x-model="s.status"
+                     class="text-yellow-500 focus:ring-yellow-400"/>
+              <span class="text-xs text-yellow-700">Болеет</span>
+            </label>
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input type="radio" :name="'att_'+s.id" value="absent_excused" x-model="s.status"
+                     class="text-blue-500 focus:ring-blue-400"/>
+              <span class="text-xs text-blue-700">Уваж. причина</span>
+            </label>
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input type="radio" :name="'att_'+s.id" value="absent_unexcused" x-model="s.status"
+                     class="text-red-500 focus:ring-red-400"/>
+              <span class="text-xs text-red-700">Н/Б</span>
+            </label>
+          </div>
+          <div class="w-px h-5 bg-gray-200"></div>
+          <span :class="statusBg(s.status)" class="w-3 h-3 rounded-full flex-shrink-0"></span>
+        </div>
+      </template>
+    </div>
+
+    <div x-show="students.length === 0" class="text-center py-12 text-gray-400">
+      <i class="fas fa-users text-4xl mb-3 block"></i>
+      <p>Выберите класс для отметки посещаемости</p>
+    </div>
+  </div>
+
+  <!-- Success toast -->
+  <div x-show="saved" x-cloak class="fixed bottom-6 right-6 bg-green-600 text-white px-5 py-3 rounded-xl shadow-lg flex items-center gap-2 z-50">
+    <i class="fas fa-check-circle"></i>
+    <span>Посещаемость сохранена! Родители уведомлены.</span>
+  </div>
+</div>
+
+<script>
+function attendance() {
+  return {
+    classId: '', date: new Date().toISOString().slice(0,10),
+    lesson: '1', students: [], saved: false,
+
+    async init() {},
+
+    get presentCount() { return this.students.filter(s => s.status === 'present').length; },
+
+    async loadStudents() {
+      if (!this.classId) return;
+      const r = await fetch(`/api/grades/students/class/${this.classId}`);
+      if (r.ok) {
+        const data = await r.json();
+        this.students = data.map(s => ({ ...s, status: 'present' }));
+      }
+    },
+
+    markAll(status) { this.students.forEach(s => s.status = status); },
+
+    async saveAll() {
+      const records = this.students.map(s => ({
+        student_id: s.id,
+        class_date: this.date + 'T08:00:00',
+        lesson_number: parseInt(this.lesson),
+        status: s.status
+      }));
+      const r = await fetch('/api/attendance/bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ records })
+      });
+      if (r.ok) {
+        this.saved = true;
+        setTimeout(() => this.saved = false, 3000);
+      }
+    },
+
+    statusBg(s) {
+      return { present: 'bg-green-400', absent_sick: 'bg-yellow-400',
+               absent_excused: 'bg-blue-400', absent_unexcused: 'bg-red-500' }[s] || 'bg-gray-300';
+    }
+  }
+}
+</script>
+{% endblock %}

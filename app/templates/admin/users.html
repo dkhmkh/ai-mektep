@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+{% block title %}Пользователи — AI Mektep{% endblock %}
+{% block page_title %}Управление пользователями{% endblock %}
+{% block sidebar_class %}bg-gradient-to-b from-violet-700 to-violet-900{% endblock %}
+
+{% block sidebar_links %}
+<a href="/admin" class="sidebar-link text-white/70"><i class="fas fa-chart-line w-5"></i><span x-show="sidebarOpen">Дашборд</span></a>
+<a href="/admin/users" class="sidebar-link active"><i class="fas fa-users w-5"></i><span x-show="sidebarOpen">Пользователи</span></a>
+<a href="/admin/classes" class="sidebar-link text-white/70"><i class="fas fa-chalkboard w-5"></i><span x-show="sidebarOpen">Классы</span></a>
+{% endblock %}
+
+{% block content %}
+<div x-data="usersPage()" x-init="load()">
+  <!-- Toolbar -->
+  <div class="flex flex-wrap items-center gap-3 mb-6">
+    <div class="flex gap-2">
+      <template x-for="r in roles" :key="r.id">
+        <button @click="roleFilter = r.id; filter()"
+                class="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors"
+                :class="roleFilter === r.id ? 'bg-violet-600 text-white' : 'bg-white border border-gray-200 text-gray-600 hover:bg-gray-50'">
+          <span x-text="r.label"></span>
+        </button>
+      </template>
+    </div>
+    <input x-model="search" @input="filter()" placeholder="Поиск по имени..."
+           class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 w-48"/>
+    <button @click="showAdd = true" class="ml-auto btn-primary">
+      <i class="fas fa-plus mr-1.5"></i>Добавить
+    </button>
+  </div>
+
+  <!-- Table -->
+  <div class="card overflow-hidden p-0">
+    <table class="w-full text-sm">
+      <thead class="bg-gray-50 border-b border-gray-200">
+        <tr>
+          <th class="text-left py-3 px-4 text-gray-600 font-semibold">Имя</th>
+          <th class="text-left py-3 px-4 text-gray-600 font-semibold">Логин</th>
+          <th class="text-left py-3 px-4 text-gray-600 font-semibold">Email</th>
+          <th class="text-left py-3 px-4 text-gray-600 font-semibold">Роль</th>
+          <th class="text-left py-3 px-4 text-gray-600 font-semibold">Статус</th>
+          <th class="text-left py-3 px-4 text-gray-600 font-semibold">Создан</th>
+          <th class="py-3 px-4"></th>
+        </tr>
+      </thead>
+      <tbody>
+        <template x-for="u in filtered" :key="u.id">
+          <tr class="border-b border-gray-50 hover:bg-gray-50 transition-colors">
+            <td class="py-3 px-4">
+              <div class="flex items-center gap-2">
+                <div class="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold flex-shrink-0"
+                     :class="roleColor(u.role)"
+                     x-text="u.full_name[0]"></div>
+                <span class="font-medium text-gray-800" x-text="u.full_name"></span>
+              </div>
+            </td>
+            <td class="py-3 px-4 text-gray-600 font-mono text-xs" x-text="u.username"></td>
+            <td class="py-3 px-4 text-gray-500 text-xs" x-text="u.email"></td>
+            <td class="py-3 px-4">
+              <span class="badge" :class="roleBadge(u.role)" x-text="roleLabel(u.role)"></span>
+            </td>
+            <td class="py-3 px-4">
+              <span class="badge" :class="u.is_active ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'"
+                    x-text="u.is_active ? 'Активен' : 'Заблокирован'"></span>
+            </td>
+            <td class="py-3 px-4 text-gray-400 text-xs" x-text="fmtDate(u.created_at)"></td>
+            <td class="py-3 px-4">
+              <button @click="toggleActive(u)"
+                      class="text-xs text-gray-400 hover:text-red-500 transition-colors"
+                      :title="u.is_active ? 'Деактивировать' : 'Активировать'">
+                <i :class="u.is_active ? 'fas fa-ban' : 'fas fa-check-circle'"></i>
+              </button>
+            </td>
+          </tr>
+        </template>
+        <tr x-show="filtered.length === 0">
+          <td colspan="7" class="py-8 text-center text-gray-400">
+            <i class="fas fa-users text-3xl mb-2 block"></i>Нет пользователей
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Add User Modal -->
+  <div x-show="showAdd" x-cloak class="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
+      <div class="flex items-center justify-between mb-5">
+        <h3 class="text-lg font-semibold text-gray-800">Новый пользователь</h3>
+        <button @click="showAdd = false" class="text-gray-400 hover:text-gray-600"><i class="fas fa-times text-xl"></i></button>
+      </div>
+      <div class="space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-gray-600 mb-1">Логин</label>
+            <input class="input" x-model="form.username" placeholder="login123"/>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-600 mb-1">Пароль</label>
+            <input type="password" class="input" x-model="form.password" placeholder="••••••••"/>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-gray-600 mb-1">Полное имя</label>
+          <input class="input" x-model="form.full_name" placeholder="Иванов Иван Иванович"/>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-gray-600 mb-1">Email</label>
+          <input type="email" class="input" x-model="form.email" placeholder="user@school.kz"/>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-gray-600 mb-1">Роль</label>
+            <select class="select" x-model="form.role">
+              <option value="teacher">Учитель</option>
+              <option value="student">Ученик</option>
+              <option value="parent">Родитель</option>
+              <option value="admin">Администратор</option>
+            </select>
+          </div>
+          <div x-show="form.role === 'student'">
+            <label class="block text-xs font-medium text-gray-600 mb-1">Класс</label>
+            <select class="select" x-model="form.class_id">
+              <option value="">Выберите класс</option>
+              <template x-for="c in classes" :key="c.id">
+                <option :value="c.id" x-text="c.name"></option>
+              </template>
+            </select>
+          </div>
+        </div>
+        <div class="flex gap-3 pt-2">
+          <button @click="createUser()" class="btn-primary flex-1">Создать</button>
+          <button @click="showAdd = false" class="btn-secondary flex-1">Отмена</button>
+        </div>
+        <p x-show="msg" class="text-sm text-center font-medium" :class="msgOk ? 'text-green-600' : 'text-red-600'" x-text="msg"></p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+function usersPage() {
+  return {
+    all: [], filtered: [], classes: [],
+    roleFilter: 'all', search: '',
+    showAdd: false, msg: '', msgOk: true,
+    form: { username:'', password:'', full_name:'', email:'', role:'teacher', class_id:'' },
+    roles: [
+      {id:'all',label:'Все'},{id:'teacher',label:'Учителя'},
+      {id:'student',label:'Ученики'},{id:'parent',label:'Родители'},{id:'admin',label:'Администраторы'}
+    ],
+
+    async load() {
+      const [ur, cr] = await Promise.all([fetch('/api/users'), fetch('/api/users/classes')]);
+      if (ur.ok) { this.all = await ur.json(); this.filter(); }
+      if (cr.ok) this.classes = await cr.json();
+    },
+
+    filter() {
+      let list = this.all;
+      if (this.roleFilter !== 'all') list = list.filter(u => u.role === this.roleFilter);
+      if (this.search) list = list.filter(u => u.full_name.toLowerCase().includes(this.search.toLowerCase()));
+      this.filtered = list;
+    },
+
+    async createUser() {
+      const r = await fetch('/api/users', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(this.form) });
+      if (r.ok) {
+        this.msg = 'Пользователь создан!'; this.msgOk = true;
+        await this.load();
+        setTimeout(() => { this.msg = ''; this.showAdd = false; }, 1500);
+      } else {
+        const e = await r.json();
+        this.msg = e.detail || 'Ошибка'; this.msgOk = false;
+      }
+    },
+
+    async toggleActive(u) {
+      await fetch(`/api/users/${u.id}`, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({is_active: !u.is_active}) });
+      u.is_active = !u.is_active;
+    },
+
+    roleLabel(r) { return {teacher:'Учитель',student:'Ученик',parent:'Родитель',admin:'Администратор'}[r]||r; },
+    roleColor(r) { return {teacher:'bg-blue-500',student:'bg-green-500',parent:'bg-amber-500',admin:'bg-violet-500'}[r]||'bg-gray-400'; },
+    roleBadge(r) { return {teacher:'bg-blue-100 text-blue-700',student:'bg-green-100 text-green-700',parent:'bg-amber-100 text-amber-700',admin:'bg-violet-100 text-violet-700'}[r]||'bg-gray-100 text-gray-700'; },
+    fmtDate(d) { return d ? new Date(d).toLocaleDateString('ru-KZ') : ''; }
+  }
+}
+</script>
+{% endblock %}

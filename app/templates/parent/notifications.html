@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Уведомления — AI Mektep{% endblock %}
+{% block page_title %}Уведомления{% endblock %}
+{% block sidebar_class %}bg-gradient-to-b from-amber-600 to-amber-800{% endblock %}
+
+{% block sidebar_links %}
+<a href="/parent" class="sidebar-link text-white/70"><i class="fas fa-home w-5"></i><span x-show="sidebarOpen">Главная</span></a>
+<a href="/parent/notifications" class="sidebar-link active"><i class="fas fa-bell w-5"></i><span x-show="sidebarOpen">Уведомления</span></a>
+{% endblock %}
+
+{% block content %}
+<div x-data="notifPage()" x-init="load()">
+  <div class="flex items-center justify-between mb-6">
+    <p class="text-sm text-gray-500" x-text="notifs.length + ' уведомлений'"></p>
+    <button @click="readAll()" class="btn-secondary text-sm">
+      <i class="fas fa-check-double mr-1"></i>Прочитать все
+    </button>
+  </div>
+
+  <div class="space-y-3">
+    <template x-for="n in notifs" :key="n.id">
+      <div class="card flex items-start gap-4 transition-all"
+           :class="!n.is_read ? 'border-l-4 border-amber-500' : ''">
+        <div class="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
+             :class="iconBg(n.type)">
+          <i :class="iconClass(n.type)"></i>
+        </div>
+        <div class="flex-1 min-w-0">
+          <div class="flex items-start justify-between gap-2">
+            <p class="text-sm font-semibold text-gray-800" x-text="n.title"></p>
+            <span x-show="!n.is_read" class="w-2 h-2 bg-amber-500 rounded-full flex-shrink-0 mt-1.5"></span>
+          </div>
+          <p class="text-sm text-gray-600 mt-0.5" x-text="n.body"></p>
+          <p class="text-xs text-gray-400 mt-1.5" x-text="fmtDate(n.created_at)"></p>
+        </div>
+        <button @click="markRead(n)" x-show="!n.is_read"
+                class="text-xs text-amber-600 hover:underline flex-shrink-0">Прочитано</button>
+      </div>
+    </template>
+    <div x-show="notifs.length === 0" class="card text-center py-12 text-gray-400">
+      <i class="fas fa-bell-slash text-4xl mb-3 block"></i>
+      <p>Уведомлений нет</p>
+    </div>
+  </div>
+</div>
+
+<script>
+function notifPage() {
+  return {
+    notifs: [],
+    async load() {
+      const r = await fetch('/api/notifications');
+      if (r.ok) this.notifs = await r.json();
+    },
+    async markRead(n) {
+      await fetch(`/api/notifications/${n.id}/read`, { method:'PUT' });
+      n.is_read = true;
+    },
+    async readAll() {
+      await fetch('/api/notifications/read-all', { method:'PUT' });
+      this.notifs.forEach(n => n.is_read = true);
+    },
+    iconBg(t) {
+      return { grade:'bg-blue-100', attendance:'bg-red-100', info:'bg-gray-100' }[t] || 'bg-gray-100';
+    },
+    iconClass(t) {
+      return { grade:'fas fa-star text-blue-600', attendance:'fas fa-user-times text-red-600',
+               info:'fas fa-info-circle text-gray-600' }[t] || 'fas fa-bell text-gray-500';
+    },
+    fmtDate(d) { return d ? new Date(d).toLocaleString('ru-KZ') : ''; }
+  }
+}
+</script>
+{% endblock %}

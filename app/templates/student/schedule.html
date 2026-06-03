@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Расписание — AI Mektep{% endblock %}
+{% block page_title %}Расписание{% endblock %}
+{% block sidebar_class %}bg-gradient-to-b from-emerald-700 to-emerald-900{% endblock %}
+
+{% block sidebar_links %}
+<a href="/student" class="sidebar-link text-white/70"><i class="fas fa-home w-5"></i><span x-show="sidebarOpen">Главная</span></a>
+<a href="/student/grades" class="sidebar-link text-white/70"><i class="fas fa-star w-5"></i><span x-show="sidebarOpen">Оценки</span></a>
+<a href="/student/schedule" class="sidebar-link active"><i class="fas fa-clock w-5"></i><span x-show="sidebarOpen">Расписание</span></a>
+<a href="/student/ai" class="sidebar-link text-white/70"><i class="fas fa-robot w-5"></i><span x-show="sidebarOpen">AI-помощник</span></a>
+{% endblock %}
+
+{% block content %}
+<div x-data="schedule()" x-init="load()">
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+    <template x-for="day in days" :key="day.num">
+      <div class="card" :class="day.num === today ? 'ring-2 ring-emerald-500' : ''">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-semibold text-gray-800 text-sm" x-text="day.name"></h3>
+          <span x-show="day.num === today" class="badge bg-emerald-100 text-emerald-700 text-xs">Сегодня</span>
+        </div>
+        <div class="space-y-2">
+          <template x-for="s in byDay(day.num)" :key="s.id">
+            <div class="bg-emerald-50 border border-emerald-100 rounded-lg p-2">
+              <div class="flex items-center gap-1.5 mb-0.5">
+                <span class="w-5 h-5 bg-emerald-600 text-white rounded text-xs flex items-center justify-center font-bold flex-shrink-0"
+                      x-text="s.lesson_number"></span>
+                <span class="text-xs font-semibold text-gray-800 truncate" x-text="s.subject_name"></span>
+              </div>
+              <p class="text-xs text-gray-500 pl-6.5" x-show="s.start_time"
+                 x-text="s.start_time + ' – ' + s.end_time"></p>
+              <p class="text-xs text-gray-400 pl-6.5" x-show="s.room" x-text="'Каб. ' + s.room"></p>
+              <p class="text-xs text-gray-500 pl-6.5 truncate" x-text="s.teacher_name"></p>
+            </div>
+          </template>
+          <p x-show="byDay(day.num).length === 0" class="text-xs text-gray-400 text-center py-2">Нет уроков</p>
+        </div>
+      </div>
+    </template>
+  </div>
+</div>
+<script>
+function schedule() {
+  return {
+    schedule: [],
+    today: new Date().getDay() || 7,
+    days: [{num:1,name:'Пн'},{num:2,name:'Вт'},{num:3,name:'Ср'},{num:4,name:'Чт'},{num:5,name:'Пт'},{num:6,name:'Сб'}],
+    async load() { const r = await fetch('/api/schedule'); if (r.ok) this.schedule = await r.json(); },
+    byDay(d) { return this.schedule.filter(s => s.day_of_week === d).sort((a,b) => a.lesson_number - b.lesson_number); }
+  }
+}
+</script>
+{% endblock %}

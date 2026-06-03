@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Классы — AI Mektep{% endblock %}
+{% block page_title %}Структура классов{% endblock %}
+{% block sidebar_class %}bg-gradient-to-b from-violet-700 to-violet-900{% endblock %}
+
+{% block sidebar_links %}
+<a href="/admin" class="sidebar-link text-white/70"><i class="fas fa-chart-line w-5"></i><span x-show="sidebarOpen">Дашборд</span></a>
+<a href="/admin/users" class="sidebar-link text-white/70"><i class="fas fa-users w-5"></i><span x-show="sidebarOpen">Пользователи</span></a>
+<a href="/admin/classes" class="sidebar-link active"><i class="fas fa-chalkboard w-5"></i><span x-show="sidebarOpen">Классы</span></a>
+{% endblock %}
+
+{% block content %}
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+  {% for cls in classes %}
+  <div class="card hover:shadow-md transition-shadow">
+    <div class="flex items-center gap-3 mb-4">
+      <div class="w-12 h-12 bg-violet-100 rounded-xl flex items-center justify-center">
+        <span class="text-violet-700 font-bold text-lg">{{ cls.grade_number }}</span>
+      </div>
+      <div>
+        <h3 class="font-semibold text-gray-800 text-lg">{{ cls.name }}</h3>
+        <p class="text-xs text-gray-400">{{ cls.grade_number }} класс</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2 text-sm text-gray-500">
+      <i class="fas fa-users text-violet-400"></i>
+      <span>Ученики: — </span>
+    </div>
+  </div>
+  {% endfor %}
+  {% if not classes %}
+  <div class="col-span-full card text-center py-12 text-gray-400">
+    <i class="fas fa-chalkboard text-4xl mb-3 block"></i>
+    <p>Нет классов. Классы добавляются через базу данных или API.</p>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

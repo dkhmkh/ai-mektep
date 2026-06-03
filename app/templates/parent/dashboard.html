@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% block title %}Родитель — AI Mektep{% endblock %}
+{% block page_title %}Дневник ребёнка{% endblock %}
+{% block sidebar_class %}bg-gradient-to-b from-amber-600 to-amber-800{% endblock %}
+
+{% block sidebar_links %}
+<a href="/parent" class="sidebar-link active"><i class="fas fa-home w-5"></i><span x-show="sidebarOpen">Главная</span></a>
+<a href="/parent/notifications" class="sidebar-link text-white/70"><i class="fas fa-bell w-5"></i><span x-show="sidebarOpen">Уведомления</span></a>
+{% endblock %}
+
+{% block content %}
+<div x-data="parentDash()" x-init="load()">
+  <div class="mb-6">
+    <h2 class="text-2xl font-bold text-gray-800">Добро пожаловать!</h2>
+    <p class="text-gray-500 text-sm mt-1">Следите за успеваемостью вашего ребёнка в реальном времени</p>
+  </div>
+
+  <!-- Child selector -->
+  {% if children %}
+  <div class="flex gap-3 mb-6">
+    {% for child in children %}
+    <button @click="selectChild({{ child.id }})"
+            class="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 transition-all font-medium text-sm"
+            :class="childId === {{ child.id }} ? 'border-amber-500 bg-amber-50 text-amber-700' : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300'">
+      <div class="w-7 h-7 bg-amber-100 rounded-full flex items-center justify-center text-amber-700 font-bold text-xs">
+        {{ child.full_name[0] }}
+      </div>
+      {{ child.full_name }}
+    </button>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="card text-center py-10 text-gray-400 mb-6">
+    <i class="fas fa-user-graduate text-4xl mb-3 block"></i>
+    <p>Нет привязанных детей. Обратитесь к администратору школы.</p>
+  </div>
+  {% endif %}
+
+  <div x-show="childId">
+    <!-- Stats -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div class="card text-center">
+        <p class="text-3xl font-bold" :class="avgColor" x-text="stats.avg || '—'"></p>
+        <p class="text-sm text-gray-500 mt-1">Средний балл</p>
+      </div>
+      <div class="card text-center">
+        <p class="text-3xl font-bold text-purple-600" x-text="stats.att + '%'"></p>
+        <p class="text-sm text-gray-500 mt-1">Посещаемость</p>
+      </div>
+      <div class="card text-center">
+        <p class="text-3xl font-bold text-blue-600" x-text="stats.total_grades"></p>
+        <p class="text-sm text-gray-500 mt-1">Всего оценок</p>
+      </div>
+      <div class="card text-center">
+        <p class="text-3xl font-bold text-red-500" x-text="stats.absent"></p>
+        <p class="text-sm text-gray-500 mt-1">Пропусков</p>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- Grades by subject -->
+      <div class="card">
+        <h3 class="font-semibold text-gray-800 mb-4">Оценки по предметам</h3>
+        <div class="space-y-3">
+          <template x-for="s in bySubject" :key="s.subject">
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-sm text-gray-700" x-text="s.subject"></span>
+                <span class="font-bold text-sm" :class="gradeColor(s.avg)" x-text="s.avg"></span>
+              </div>
+              <div class="w-full bg-gray-100 rounded-full h-2">
+                <div class="h-2 rounded-full transition-all"
+                     :class="barColor(s.avg)"
+                     :style="'width:' + (parseFloat(s.avg)/5*100) + '%'"></div>
+              </div>
+            </div>
+          </template>
+          <p x-show="bySubject.length === 0" class="text-sm text-gray-400 text-center py-4">Нет данных</p>
+        </div>
+      </div>
+
+      <!-- Recent grades -->
+      <div class="card">
+        <h3 class="font-semibold text-gray-800 mb-4">Последние оценки</h3>
+        <div class="space-y-2">
+          <template x-for="g in recentGrades" :key="g.id">
+            <div class="flex items-center justify-between p-3 bg-gray-50 rounded-xl">
+              <div>
+                <p class="text-sm font-medium text-gray-800" x-text="g.subject_name"></p>
+                <p class="text-xs text-gray-400" x-text="fmtDate(g.date) + ' · ' + typeLabel(g.grade_type)"></p>
+              </div>
+              <span class="text-2xl font-bold" :class="gradeColor(g.value)" x-text="g.value"></span>
+            </div>
+          </template>
+          <p x-show="recentGrades.length === 0" class="text-sm text-gray-400 text-center py-4">Нет оценок</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+function parentDash() {
+  return {
+    childId: {% if children %}{{ children[0].id if children else 'null' }}{% else %}null{% endif %},
+    grades: [], stats: { avg:0, att:0, total_grades:0, absent:0 }, bySubject: [], recentGrades: [],
+
+    async load() { if (this.childId) await this.selectChild(this.childId); },
+
+    async selectChild(id) {
+      this.childId = id;
+      const [gr, att] = await Promise.all([
+        fetch(`/api/grades?student_id=${id}`),
+        fetch(`/api/analytics/student/${id}`)
+      ]);
+      if (gr.ok) {
+        this.grades = await gr.json();
+        this.recentGrades = this.grades.slice(0, 6);
+        const map = {};
+        this.grades.forEach(g => {
+          if (!map[g.subject_name]) map[g.subject_name] = [];
+          map[g.subject_name].push(g.value);
+        });
+        this.bySubject = Object.entries(map).map(([subject, vals]) => ({
+          subject, avg: (vals.reduce((s,v)=>s+v,0)/vals.length).toFixed(2)
+        }));
+      }
+      if (att.ok) {
+        const data = await att.json();
+        this.stats = {
+          avg: data.overall_avg,
+          att: data.attendance?.rate || 0,
+          total_grades: data.total_grades,
+          absent: data.attendance?.absent || 0
+        };
+      }
+    },
+
+    get avgColor() {
+      const v = parseFloat(this.stats.avg);
+      if (v >= 4.5) return 'text-green-600'; if (v >= 3.5) return 'text-blue-600';
+      if (v >= 2.5) return 'text-yellow-600'; return 'text-red-600';
+    },
+    gradeColor(v) {
+      v = parseFloat(v);
+      if (v >= 4.5) return 'text-green-600'; if (v >= 3.5) return 'text-blue-600';
+      if (v >= 2.5) return 'text-yellow-600'; return 'text-red-600';
+    },
+    barColor(v) {
+      v = parseFloat(v);
+      if (v >= 4.5) return 'bg-green-400'; if (v >= 3.5) return 'bg-blue-400';
+      if (v >= 2.5) return 'bg-yellow-400'; return 'bg-red-400';
+    },
+    typeLabel(t) { return {current:'Текущая',control:'Контрольная',test:'Тест',quarter:'Четверть'}[t]||t; },
+    fmtDate(d) { return d ? new Date(d).toLocaleDateString('ru-KZ') : ''; }
+  }
+}
+</script>
+{% endblock %}

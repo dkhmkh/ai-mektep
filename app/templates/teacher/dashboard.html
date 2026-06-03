@@ -1,0 +1,196 @@
+{% extends "base.html" %}
+{% block title %}Учитель — AI Mektep{% endblock %}
+{% block page_title %}Дашборд учителя{% endblock %}
+
+{% block sidebar_links %}
+<a href="/teacher" class="sidebar-link active"><i class="fas fa-home w-5"></i><span x-show="sidebarOpen">Главная</span></a>
+<a href="/teacher/journal" class="sidebar-link text-white/70"><i class="fas fa-book w-5"></i><span x-show="sidebarOpen">Журнал оценок</span></a>
+<a href="/teacher/attendance" class="sidebar-link text-white/70"><i class="fas fa-calendar-check w-5"></i><span x-show="sidebarOpen">Посещаемость</span></a>
+<a href="/teacher/schedule" class="sidebar-link text-white/70"><i class="fas fa-clock w-5"></i><span x-show="sidebarOpen">Расписание</span></a>
+<a href="/teacher/ai" class="sidebar-link text-white/70"><i class="fas fa-robot w-5"></i><span x-show="sidebarOpen">AI-помощник</span></a>
+{% endblock %}
+
+{% block content %}
+<div x-data="dashboard()" x-init="load()">
+  <!-- Welcome -->
+  <div class="mb-6">
+    <h2 class="text-2xl font-bold text-gray-800">Добро пожаловать, {{ current_user.full_name }}!</h2>
+    <p class="text-gray-500 text-sm mt-1" id="today-date"></p>
+  </div>
+
+  <!-- Stats -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <div class="card flex items-center gap-4">
+      <div class="w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center">
+        <i class="fas fa-users text-blue-600 text-xl"></i>
+      </div>
+      <div>
+        <p class="text-2xl font-bold text-gray-800" x-text="stats.students">—</p>
+        <p class="text-sm text-gray-500">Учеников</p>
+      </div>
+    </div>
+    <div class="card flex items-center gap-4">
+      <div class="w-12 h-12 bg-green-100 rounded-xl flex items-center justify-center">
+        <i class="fas fa-star text-green-600 text-xl"></i>
+      </div>
+      <div>
+        <p class="text-2xl font-bold text-gray-800" x-text="stats.avg_grade">—</p>
+        <p class="text-sm text-gray-500">Ср. балл</p>
+      </div>
+    </div>
+    <div class="card flex items-center gap-4">
+      <div class="w-12 h-12 bg-purple-100 rounded-xl flex items-center justify-center">
+        <i class="fas fa-calendar-check text-purple-600 text-xl"></i>
+      </div>
+      <div>
+        <p class="text-2xl font-bold text-gray-800" x-text="stats.attendance + '%'">—</p>
+        <p class="text-sm text-gray-500">Посещаемость</p>
+      </div>
+    </div>
+    <div class="card flex items-center gap-4">
+      <div class="w-12 h-12 bg-orange-100 rounded-xl flex items-center justify-center">
+        <i class="fas fa-chalkboard text-orange-600 text-xl"></i>
+      </div>
+      <div>
+        <p class="text-2xl font-bold text-gray-800" x-text="stats.classes">—</p>
+        <p class="text-sm text-gray-500">Классов</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick Actions + Schedule today -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+    <!-- Quick Actions -->
+    <div class="card">
+      <h3 class="font-semibold text-gray-800 mb-4">Быстрые действия</h3>
+      <div class="grid grid-cols-2 gap-3">
+        <a href="/teacher/journal" class="flex flex-col items-center gap-2 p-4 bg-blue-50 hover:bg-blue-100 rounded-xl transition-colors text-center">
+          <i class="fas fa-plus-circle text-blue-600 text-2xl"></i>
+          <span class="text-sm font-medium text-blue-700">Выставить оценки</span>
+        </a>
+        <a href="/teacher/attendance" class="flex flex-col items-center gap-2 p-4 bg-green-50 hover:bg-green-100 rounded-xl transition-colors text-center">
+          <i class="fas fa-user-check text-green-600 text-2xl"></i>
+          <span class="text-sm font-medium text-green-700">Отметить посещаемость</span>
+        </a>
+        <a href="/teacher/ai" class="flex flex-col items-center gap-2 p-4 bg-purple-50 hover:bg-purple-100 rounded-xl transition-colors text-center">
+          <i class="fas fa-magic text-purple-600 text-2xl"></i>
+          <span class="text-sm font-medium text-purple-700">AI-план урока</span>
+        </a>
+        <a href="/teacher/schedule" class="flex flex-col items-center gap-2 p-4 bg-orange-50 hover:bg-orange-100 rounded-xl transition-colors text-center">
+          <i class="fas fa-calendar text-orange-600 text-2xl"></i>
+          <span class="text-sm font-medium text-orange-700">Расписание</span>
+        </a>
+      </div>
+    </div>
+
+    <!-- Today's schedule -->
+    <div class="card">
+      <h3 class="font-semibold text-gray-800 mb-4">Расписание на сегодня</h3>
+      <div class="space-y-2" id="today-schedule">
+        <template x-for="s in todaySchedule" :key="s.id">
+          <div class="flex items-center gap-3 p-3 bg-gray-50 rounded-lg">
+            <div class="w-8 h-8 bg-blue-600 text-white rounded-lg flex items-center justify-center text-sm font-bold flex-shrink-0"
+                 x-text="s.lesson_number"></div>
+            <div class="min-w-0">
+              <p class="text-sm font-medium text-gray-800 truncate" x-text="s.subject_name"></p>
+              <p class="text-xs text-gray-500" x-text="s.class_name + ' · ' + (s.start_time || '') + ' – ' + (s.end_time || '')"></p>
+            </div>
+            <span class="ml-auto text-xs text-gray-400 flex-shrink-0" x-text="s.room ? 'Каб. ' + s.room : ''"></span>
+          </div>
+        </template>
+        <div x-show="todaySchedule.length === 0" class="text-sm text-gray-400 text-center py-4">
+          Уроков нет
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Recent grades -->
+  <div class="card">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-semibold text-gray-800">Последние оценки</h3>
+      <a href="/teacher/journal" class="text-sm text-blue-600 hover:underline">Все оценки →</a>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="border-b border-gray-100">
+            <th class="text-left py-2 px-2 text-gray-500 font-medium">Ученик</th>
+            <th class="text-left py-2 px-2 text-gray-500 font-medium">Предмет</th>
+            <th class="text-left py-2 px-2 text-gray-500 font-medium">Оценка</th>
+            <th class="text-left py-2 px-2 text-gray-500 font-medium">Дата</th>
+          </tr>
+        </thead>
+        <tbody>
+          <template x-for="g in recentGrades" :key="g.id">
+            <tr class="border-b border-gray-50 hover:bg-gray-50">
+              <td class="py-2 px-2 text-gray-800" x-text="g.student_name"></td>
+              <td class="py-2 px-2 text-gray-600" x-text="g.subject_name"></td>
+              <td class="py-2 px-2">
+                <span :class="gradeClass(g.value)" class="font-bold" x-text="g.value"></span>
+              </td>
+              <td class="py-2 px-2 text-gray-400 text-xs" x-text="fmtDate(g.date)"></td>
+            </tr>
+          </template>
+          <tr x-show="recentGrades.length === 0">
+            <td colspan="4" class="py-4 text-center text-gray-400">Нет данных</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+document.getElementById('today-date').textContent = new Date().toLocaleDateString('ru-KZ', {weekday:'long', year:'numeric', month:'long', day:'numeric'});
+
+function dashboard() {
+  return {
+    stats: { students: 0, avg_grade: 0, attendance: 0, classes: 0 },
+    todaySchedule: [],
+    recentGrades: [],
+
+    async load() {
+      const [schedRes, gradeRes] = await Promise.all([
+        fetch('/api/schedule'),
+        fetch('/api/grades')
+      ]);
+      if (schedRes.ok) {
+        const all = await schedRes.json();
+        const today = new Date().getDay() || 7;
+        this.todaySchedule = all.filter(s => s.day_of_week === today).slice(0,6);
+        const classSet = new Set(all.map(s => s.class_id));
+        this.stats.classes = classSet.size;
+      }
+      if (gradeRes.ok) {
+        const grades = await gradeRes.json();
+        this.recentGrades = grades.slice(0, 8);
+        if (grades.length) {
+          const avg = grades.reduce((s,g) => s + g.value, 0) / grades.length;
+          this.stats.avg_grade = avg.toFixed(2);
+        }
+        const studentSet = new Set(grades.map(g => g.student_id));
+        this.stats.students = studentSet.size;
+      }
+      const attRes = await fetch('/api/attendance/stats');
+      if (attRes.ok) {
+        const att = await attRes.json();
+        this.stats.attendance = att.attendance_rate;
+      }
+    },
+
+    gradeClass(v) {
+      if (v >= 5) return 'text-green-600';
+      if (v >= 4) return 'text-blue-600';
+      if (v >= 3) return 'text-yellow-600';
+      return 'text-red-600';
+    },
+
+    fmtDate(d) {
+      if (!d) return '';
+      return new Date(d).toLocaleDateString('ru-KZ', {day:'2-digit',month:'2-digit',year:'2-digit'});
+    }
+  }
+}
+</script>
+{% endblock %}

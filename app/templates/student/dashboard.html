@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block title %}Ученик — AI Mektep{% endblock %}
+{% block page_title %}Мой дневник{% endblock %}
+{% block sidebar_class %}bg-gradient-to-b from-emerald-700 to-emerald-900{% endblock %}
+
+{% block sidebar_links %}
+<a href="/student" class="sidebar-link active"><i class="fas fa-home w-5"></i><span x-show="sidebarOpen">Главная</span></a>
+<a href="/student/grades" class="sidebar-link text-white/70"><i class="fas fa-star w-5"></i><span x-show="sidebarOpen">Оценки</span></a>
+<a href="/student/schedule" class="sidebar-link text-white/70"><i class="fas fa-clock w-5"></i><span x-show="sidebarOpen">Расписание</span></a>
+<a href="/student/ai" class="sidebar-link text-white/70"><i class="fas fa-robot w-5"></i><span x-show="sidebarOpen">AI-помощник</span></a>
+{% endblock %}
+
+{% block content %}
+<div x-data="studentDashboard()" x-init="load()">
+  <div class="mb-6">
+    <h2 class="text-2xl font-bold text-gray-800">Привет, {{ current_user.full_name }}!</h2>
+    <p class="text-gray-500 text-sm mt-1" id="today-date"></p>
+  </div>
+
+  <!-- Stats -->
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <div class="card text-center">
+      <p class="text-3xl font-bold" :class="avgColor" x-text="avg || '—'"></p>
+      <p class="text-sm text-gray-500 mt-1">Средний балл</p>
+    </div>
+    <div class="card text-center">
+      <p class="text-3xl font-bold text-blue-600" x-text="grades.length || '—'"></p>
+      <p class="text-sm text-gray-500 mt-1">Всего оценок</p>
+    </div>
+    <div class="card text-center">
+      <p class="text-3xl font-bold text-purple-600" x-text="attRate + '%'"></p>
+      <p class="text-sm text-gray-500 mt-1">Посещаемость</p>
+    </div>
+    <div class="card text-center">
+      <p class="text-3xl font-bold text-orange-500" x-text="todayLessons"></p>
+      <p class="text-sm text-gray-500 mt-1">Уроков сегодня</p>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- Today Schedule -->
+    <div class="card">
+      <h3 class="font-semibold text-gray-800 mb-4">Расписание на сегодня</h3>
+      <div class="space-y-2">
+        <template x-for="s in today" :key="s.id">
+          <div class="flex items-center gap-3 p-3 bg-emerald-50 border border-emerald-100 rounded-xl">
+            <div class="w-8 h-8 bg-emerald-600 text-white rounded-lg flex items-center justify-center text-sm font-bold flex-shrink-0"
+                 x-text="s.lesson_number"></div>
+            <div class="min-w-0">
+              <p class="text-sm font-semibold text-gray-800 truncate" x-text="s.subject_name"></p>
+              <p class="text-xs text-gray-500" x-text="(s.start_time || '') + (s.room ? ' · Каб. '+s.room : '')"></p>
+            </div>
+          </div>
+        </template>
+        <p x-show="today.length === 0" class="text-sm text-gray-400 text-center py-4">Уроков нет</p>
+      </div>
+    </div>
+
+    <!-- Recent Grades -->
+    <div class="card">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-semibold text-gray-800">Последние оценки</h3>
+        <a href="/student/grades" class="text-sm text-emerald-600 hover:underline">Все →</a>
+      </div>
+      <div class="space-y-2">
+        <template x-for="g in grades.slice(0,6)" :key="g.id">
+          <div class="flex items-center justify-between p-3 bg-gray-50 rounded-xl">
+            <div>
+              <p class="text-sm font-medium text-gray-800" x-text="g.subject_name"></p>
+              <p class="text-xs text-gray-400" x-text="fmtDate(g.date) + ' · ' + typeLabel(g.grade_type)"></p>
+            </div>
+            <span class="text-2xl font-bold" :class="gradeColor(g.value)" x-text="g.value"></span>
+          </div>
+        </template>
+        <p x-show="grades.length === 0" class="text-sm text-gray-400 text-center py-4">Нет оценок</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI Banner -->
+  <div class="mt-6 bg-gradient-to-r from-emerald-600 to-teal-600 rounded-2xl p-6 text-white flex items-center justify-between">
+    <div>
+      <h3 class="text-lg font-bold">Нужна помощь с учёбой?</h3>
+      <p class="text-emerald-100 text-sm mt-1">Спроси у AI-помощника — объяснит любую тему из школьной программы</p>
+    </div>
+    <a href="/student/ai" class="bg-white text-emerald-700 font-semibold px-5 py-2.5 rounded-xl hover:bg-emerald-50 transition-colors flex-shrink-0 ml-4">
+      Спросить AI
+    </a>
+  </div>
+</div>
+
+<script>
+document.getElementById('today-date').textContent = new Date().toLocaleDateString('ru-KZ', {weekday:'long', year:'numeric', month:'long', day:'numeric'});
+
+function studentDashboard() {
+  return {
+    grades: [], today: [], attRate: 0,
+    get avg() {
+      if (!this.grades.length) return 0;
+      return (this.grades.reduce((s,g) => s+g.value,0)/this.grades.length).toFixed(2);
+    },
+    get avgColor() {
+      const v = parseFloat(this.avg);
+      if (v >= 4.5) return 'text-green-600';
+      if (v >= 3.5) return 'text-blue-600';
+      if (v >= 2.5) return 'text-yellow-600';
+      return 'text-red-600';
+    },
+    get todayLessons() { return this.today.length; },
+
+    async load() {
+      const [gr, sc, att] = await Promise.all([
+        fetch('/api/grades'), fetch('/api/schedule'), fetch('/api/attendance/stats')
+      ]);
+      if (gr.ok) this.grades = (await gr.json()).slice(0,10);
+      if (sc.ok) {
+        const all = await sc.json();
+        const d = new Date().getDay() || 7;
+        this.today = all.filter(s => s.day_of_week === d);
+      }
+      if (att.ok) {
+        const a = await att.json();
+        this.attRate = a.attendance_rate || 0;
+      }
+    },
+    gradeColor(v) {
+      if (v >= 5) return 'text-green-600'; if (v >= 4) return 'text-blue-600';
+      if (v >= 3) return 'text-yellow-600'; return 'text-red-600';
+    },
+    typeLabel(t) { return {current:'Текущая',control:'Контрольная',test:'Тест',quarter:'Четверть'}[t]||t; },
+    fmtDate(d) { return d ? new Date(d).toLocaleDateString('ru-KZ') : ''; }
+  }
+}
+</script>
+{% endblock %}

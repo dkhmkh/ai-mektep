@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% block title %}AI-помощник — AI Mektep{% endblock %}
+{% block page_title %}AI-помощник педагога{% endblock %}
+
+{% block sidebar_links %}
+<a href="/teacher" class="sidebar-link text-white/70"><i class="fas fa-home w-5"></i><span x-show="sidebarOpen">Главная</span></a>
+<a href="/teacher/journal" class="sidebar-link text-white/70"><i class="fas fa-book w-5"></i><span x-show="sidebarOpen">Журнал оценок</span></a>
+<a href="/teacher/attendance" class="sidebar-link text-white/70"><i class="fas fa-calendar-check w-5"></i><span x-show="sidebarOpen">Посещаемость</span></a>
+<a href="/teacher/schedule" class="sidebar-link text-white/70"><i class="fas fa-clock w-5"></i><span x-show="sidebarOpen">Расписание</span></a>
+<a href="/teacher/ai" class="sidebar-link active"><i class="fas fa-robot w-5"></i><span x-show="sidebarOpen">AI-помощник</span></a>
+{% endblock %}
+
+{% block content %}
+<div x-data="aiAssistant()" class="grid grid-cols-1 lg:grid-cols-3 gap-6 h-full">
+
+  <!-- Left: Task selector -->
+  <div class="space-y-4">
+    <div class="card">
+      <h3 class="font-semibold text-gray-800 mb-4">Тип задачи</h3>
+      <div class="space-y-2">
+        <template x-for="t in taskTypes" :key="t.id">
+          <button @click="task_type = t.id"
+                  class="w-full flex items-center gap-3 p-3 rounded-xl border-2 transition-all text-left"
+                  :class="task_type === t.id ? 'border-blue-500 bg-blue-50' : 'border-gray-100 hover:border-gray-200'">
+            <div class="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0"
+                 :class="t.color">
+              <i :class="t.icon + ' text-sm'"></i>
+            </div>
+            <div>
+              <p class="text-sm font-medium text-gray-800" x-text="t.label"></p>
+              <p class="text-xs text-gray-500" x-text="t.desc"></p>
+            </div>
+          </button>
+        </template>
+      </div>
+    </div>
+
+    <!-- History -->
+    <div class="card">
+      <h3 class="font-semibold text-gray-800 mb-3">История запросов</h3>
+      <div class="space-y-1 max-h-48 overflow-y-auto" id="history-list">
+        <template x-for="c in history" :key="c.id">
+          <button @click="loadConv(c)" class="w-full text-left px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors">
+            <p class="text-xs font-medium text-gray-700 truncate" x-text="c.title"></p>
+            <p class="text-xs text-gray-400" x-text="fmtDate(c.created_at)"></p>
+          </button>
+        </template>
+        <p x-show="history.length === 0" class="text-xs text-gray-400 text-center py-3">Нет истории</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right: Form + Result -->
+  <div class="lg:col-span-2 flex flex-col gap-4">
+    <!-- Form -->
+    <div class="card">
+      <h3 class="font-semibold text-gray-800 mb-4" x-text="currentTask.label"></h3>
+      <div class="grid grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-medium text-gray-600 mb-1">Предмет</label>
+          <input class="input" x-model="form.subject" placeholder="Математика, История..."/>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-gray-600 mb-1">Класс</label>
+          <input class="input" x-model="form.class_name" placeholder="8А, 10Б..."/>
+        </div>
+        <div class="col-span-2">
+          <label class="block text-xs font-medium text-gray-600 mb-1">Тема урока</label>
+          <input class="input" x-model="form.topic" placeholder="Введите тему урока или задачи..."/>
+        </div>
+        <div x-show="task_type === 'lesson_plan'">
+          <label class="block text-xs font-medium text-gray-600 mb-1">Длительность (мин)</label>
+          <input type="number" class="input" x-model="form.duration" value="45"/>
+        </div>
+        <div x-show="task_type === 'announcement'" class="col-span-2">
+          <label class="block text-xs font-medium text-gray-600 mb-1">Дополнительно</label>
+          <input class="input" x-model="form.extra" placeholder="Дополнительная информация..."/>
+        </div>
+      </div>
+      <button @click="generate()" :disabled="loading"
+              class="btn-primary mt-4 w-full flex items-center justify-center gap-2">
+        <i class="fas fa-magic"></i>
+        <span x-show="!loading">Сгенерировать</span>
+        <span x-show="loading"><i class="fas fa-spinner fa-spin mr-1"></i>Генерация...</span>
+      </button>
+    </div>
+
+    <!-- Result -->
+    <div class="card flex-1" x-show="result">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-semibold text-gray-800">Результат</h3>
+        <button @click="copyResult()" class="text-sm text-blue-600 hover:underline flex items-center gap-1">
+          <i class="fas fa-copy text-xs"></i> Копировать
+        </button>
+      </div>
+      <div class="bg-gray-50 rounded-xl p-4 max-h-96 overflow-y-auto">
+        <pre class="text-sm text-gray-700 whitespace-pre-wrap font-sans leading-relaxed" x-text="result"></pre>
+      </div>
+      <p x-show="copied" class="text-xs text-green-600 mt-2">Скопировано!</p>
+    </div>
+
+    <!-- Placeholder -->
+    <div class="card flex-1 flex items-center justify-center text-center" x-show="!result && !loading">
+      <div class="text-gray-300">
+        <i class="fas fa-robot text-6xl mb-4 block"></i>
+        <p class="text-gray-400 font-medium">AI-помощник готов к работе</p>
+        <p class="text-sm text-gray-300 mt-1">Выберите тип задачи и заполните форму</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+function aiAssistant() {
+  return {
+    task_type: 'lesson_plan',
+    loading: false, result: '', copied: false,
+    history: [],
+    form: { subject: '', class_name: '', topic: '', duration: 45, extra: '' },
+    taskTypes: [
+      { id:'lesson_plan', label:'Поурочный план', desc:'Полный план урока', icon:'fas fa-file-alt', color:'bg-blue-100 text-blue-600' },
+      { id:'assignment', label:'Задания и упражнения', desc:'Набор задач по теме', icon:'fas fa-tasks', color:'bg-green-100 text-green-600' },
+      { id:'slides', label:'План презентации', desc:'Структура слайдов', icon:'fas fa-desktop', color:'bg-purple-100 text-purple-600' },
+      { id:'announcement', label:'Письмо родителям', desc:'Объявление для родителей', icon:'fas fa-envelope', color:'bg-orange-100 text-orange-600' },
+    ],
+
+    get currentTask() { return this.taskTypes.find(t => t.id === this.task_type) || this.taskTypes[0]; },
+
+    async generate() {
+      this.loading = true; this.result = '';
+      const r = await fetch('/api/ai/teacher/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ task_type: this.task_type, ...this.form })
+      });
+      if (r.ok) {
+        const data = await r.json();
+        this.result = data.result;
+        this.loadHistory();
+      }
+      this.loading = false;
+    },
+
+    async loadHistory() {
+      const r = await fetch('/api/ai/conversations');
+      if (r.ok) this.history = (await r.json()).slice(0, 10);
+    },
+
+    loadConv(c) {
+      const msgs = c.messages || [];
+      const last = msgs.find(m => m.role === 'assistant');
+      if (last) this.result = last.content;
+    },
+
+    async copyResult() {
+      await navigator.clipboard.writeText(this.result);
+      this.copied = true;
+      setTimeout(() => this.copied = false, 2000);
+    },
+
+    fmtDate(d) { return d ? new Date(d).toLocaleDateString('ru-KZ') : ''; },
+
+    async init() { await this.loadHistory(); }
+  }
+}
+</script>
+{% endblock %}

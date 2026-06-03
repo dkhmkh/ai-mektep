@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}Оценки — AI Mektep{% endblock %}
+{% block page_title %}Мои оценки{% endblock %}
+{% block sidebar_class %}bg-gradient-to-b from-emerald-700 to-emerald-900{% endblock %}
+
+{% block sidebar_links %}
+<a href="/student" class="sidebar-link text-white/70"><i class="fas fa-home w-5"></i><span x-show="sidebarOpen">Главная</span></a>
+<a href="/student/grades" class="sidebar-link active"><i class="fas fa-star w-5"></i><span x-show="sidebarOpen">Оценки</span></a>
+<a href="/student/schedule" class="sidebar-link text-white/70"><i class="fas fa-clock w-5"></i><span x-show="sidebarOpen">Расписание</span></a>
+<a href="/student/ai" class="sidebar-link text-white/70"><i class="fas fa-robot w-5"></i><span x-show="sidebarOpen">AI-помощник</span></a>
+{% endblock %}
+
+{% block content %}
+<div x-data="gradesPage()" x-init="load()">
+  <!-- Period filter -->
+  <div class="flex gap-2 mb-6">
+    <template x-for="p in ['Q1','Q2','Q3','Q4','Все']" :key="p">
+      <button @click="period = p; filter()"
+              class="px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+              :class="period === p ? 'bg-emerald-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'">
+        <span x-text="p"></span>
+      </button>
+    </template>
+  </div>
+
+  <!-- By subject cards -->
+  <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 mb-6">
+    <template x-for="s in bySubject" :key="s.subject">
+      <div class="card">
+        <div class="flex items-center justify-between mb-3">
+          <h4 class="font-semibold text-gray-800 truncate" x-text="s.subject"></h4>
+          <span class="text-2xl font-bold ml-2 flex-shrink-0"
+                :class="gradeColor(s.avg)" x-text="s.avg"></span>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          <template x-for="g in s.grades" :key="g.id">
+            <span class="w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold"
+                  :class="gradeBg(g.value)" x-text="g.value"
+                  :title="fmtDate(g.date)"></span>
+          </template>
+        </div>
+        <div class="mt-3 pt-3 border-t border-gray-100 flex gap-3 text-xs text-gray-500">
+          <span x-text="s.grades.length + ' оценок'"></span>
+          <span>·</span>
+          <span>Период: <strong x-text="period"></strong></span>
+        </div>
+      </div>
+    </template>
+    <div x-show="bySubject.length === 0" class="col-span-full card text-center py-10 text-gray-400">
+      <i class="fas fa-star text-4xl mb-3 block"></i>
+      Нет оценок за выбранный период
+    </div>
+  </div>
+
+  <!-- All grades table -->
+  <div class="card">
+    <h3 class="font-semibold text-gray-800 mb-4">Все оценки</h3>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="border-b-2 border-gray-100">
+            <th class="text-left py-2 px-3 text-gray-500 font-medium">Предмет</th>
+            <th class="text-center py-2 px-3 text-gray-500 font-medium">Оценка</th>
+            <th class="text-left py-2 px-3 text-gray-500 font-medium">Тип</th>
+            <th class="text-left py-2 px-3 text-gray-500 font-medium">Период</th>
+            <th class="text-left py-2 px-3 text-gray-500 font-medium">Дата</th>
+            <th class="text-left py-2 px-3 text-gray-500 font-medium">Комментарий</th>
+          </tr>
+        </thead>
+        <tbody>
+          <template x-for="g in filtered" :key="g.id">
+            <tr class="border-b border-gray-50 hover:bg-gray-50">
+              <td class="py-2.5 px-3 text-gray-800" x-text="g.subject_name"></td>
+              <td class="py-2.5 px-3 text-center">
+                <span class="text-lg font-bold" :class="gradeColor(g.value)" x-text="g.value"></span>
+              </td>
+              <td class="py-2.5 px-3">
+                <span class="badge bg-gray-100 text-gray-600" x-text="typeLabel(g.grade_type)"></span>
+              </td>
+              <td class="py-2.5 px-3 text-gray-500" x-text="g.period"></td>
+              <td class="py-2.5 px-3 text-gray-400 text-xs" x-text="fmtDate(g.date)"></td>
+              <td class="py-2.5 px-3 text-gray-500 text-xs" x-text="g.comment || '—'"></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+function gradesPage() {
+  return {
+    all: [], filtered: [], bySubject: [], period: 'Все',
+
+    async load() {
+      const r = await fetch('/api/grades');
+      if (r.ok) { this.all = await r.json(); this.filter(); }
+    },
+
+    filter() {
+      this.filtered = this.period === 'Все' ? this.all : this.all.filter(g => g.period === this.period);
+      const map = {};
+      this.filtered.forEach(g => {
+        if (!map[g.subject_name]) map[g.subject_name] = [];
+        map[g.subject_name].push(g);
+      });
+      this.bySubject = Object.entries(map).map(([subject, grades]) => ({
+        subject,
+        grades: grades.slice(-10),
+        avg: (grades.reduce((s,g) => s+g.value, 0)/grades.length).toFixed(2)
+      }));
+    },
+
+    gradeColor(v) {
+      v = parseFloat(v);
+      if (v >= 4.5) return 'text-green-600'; if (v >= 3.5) return 'text-blue-600';
+      if (v >= 2.5) return 'text-yellow-600'; return 'text-red-600';
+    },
+    gradeBg(v) {
+      if (v >= 5) return 'bg-green-100 text-green-700'; if (v >= 4) return 'bg-blue-100 text-blue-700';
+      if (v >= 3) return 'bg-yellow-100 text-yellow-700'; return 'bg-red-100 text-red-700';
+    },
+    typeLabel(t) { return {current:'Текущая',control:'Контрольная',test:'Тест',quarter:'Четверть'}[t]||t; },
+    fmtDate(d) { return d ? new Date(d).toLocaleDateString('ru-KZ') : ''; }
+  }
+}
+</script>
+{% endblock %}

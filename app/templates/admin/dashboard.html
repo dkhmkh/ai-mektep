@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% block title %}Администратор — AI Mektep{% endblock %}
+{% block page_title %}Панель администратора{% endblock %}
+{% block sidebar_class %}bg-gradient-to-b from-violet-700 to-violet-900{% endblock %}
+
+{% block sidebar_links %}
+<a href="/admin" class="sidebar-link active"><i class="fas fa-chart-line w-5"></i><span x-show="sidebarOpen">Дашборд</span></a>
+<a href="/admin/users" class="sidebar-link text-white/70"><i class="fas fa-users w-5"></i><span x-show="sidebarOpen">Пользователи</span></a>
+<a href="/admin/classes" class="sidebar-link text-white/70"><i class="fas fa-chalkboard w-5"></i><span x-show="sidebarOpen">Классы</span></a>
+{% endblock %}
+
+{% block content %}
+<div x-data="adminDash()" x-init="load()">
+  <div class="mb-6">
+    <h2 class="text-2xl font-bold text-gray-800">Аналитика школы</h2>
+    <p class="text-gray-500 text-sm mt-1" id="today-date"></p>
+  </div>
+
+  <!-- KPI cards -->
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <div class="card">
+      <div class="flex items-center justify-between mb-3">
+        <div class="w-10 h-10 bg-violet-100 rounded-xl flex items-center justify-center">
+          <i class="fas fa-user-graduate text-violet-600"></i>
+        </div>
+        <span class="badge bg-violet-100 text-violet-700 text-xs">Ученики</span>
+      </div>
+      <p class="text-3xl font-bold text-gray-800" x-text="stats.total_students"></p>
+      <p class="text-sm text-gray-500 mt-1">Всего учеников</p>
+    </div>
+    <div class="card">
+      <div class="flex items-center justify-between mb-3">
+        <div class="w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center">
+          <i class="fas fa-chalkboard-teacher text-blue-600"></i>
+        </div>
+        <span class="badge bg-blue-100 text-blue-700 text-xs">Учителя</span>
+      </div>
+      <p class="text-3xl font-bold text-gray-800" x-text="stats.total_teachers"></p>
+      <p class="text-sm text-gray-500 mt-1">Учителей</p>
+    </div>
+    <div class="card">
+      <div class="flex items-center justify-between mb-3">
+        <div class="w-10 h-10 bg-green-100 rounded-xl flex items-center justify-center">
+          <i class="fas fa-star text-green-600"></i>
+        </div>
+        <span class="badge bg-green-100 text-green-700 text-xs">Успеваемость</span>
+      </div>
+      <p class="text-3xl font-bold text-gray-800" x-text="stats.avg_grade"></p>
+      <p class="text-sm text-gray-500 mt-1">Средний балл</p>
+    </div>
+    <div class="card">
+      <div class="flex items-center justify-between mb-3">
+        <div class="w-10 h-10 bg-orange-100 rounded-xl flex items-center justify-center">
+          <i class="fas fa-calendar-check text-orange-600"></i>
+        </div>
+        <span class="badge bg-orange-100 text-orange-700 text-xs">Посещаемость</span>
+      </div>
+      <p class="text-3xl font-bold text-gray-800" x-text="stats.attendance_rate + '%'"></p>
+      <p class="text-sm text-gray-500 mt-1">Посещаемость</p>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- Chart: grades by subject -->
+    <div class="card">
+      <h3 class="font-semibold text-gray-800 mb-4">Средний балл по предметам</h3>
+      <canvas id="subjectChart" height="200"></canvas>
+      <div x-show="!stats.grades_by_subject?.length" class="text-center py-8 text-gray-400">
+        <p>Нет данных</p>
+      </div>
+    </div>
+
+    <!-- Quick links -->
+    <div class="card">
+      <h3 class="font-semibold text-gray-800 mb-4">Управление</h3>
+      <div class="grid grid-cols-2 gap-3">
+        <a href="/admin/users" class="flex flex-col items-center gap-2 p-4 bg-violet-50 hover:bg-violet-100 rounded-xl transition-colors text-center">
+          <i class="fas fa-user-plus text-violet-600 text-2xl"></i>
+          <span class="text-sm font-medium text-violet-700">Добавить пользователя</span>
+        </a>
+        <a href="/admin/classes" class="flex flex-col items-center gap-2 p-4 bg-blue-50 hover:bg-blue-100 rounded-xl transition-colors text-center">
+          <i class="fas fa-chalkboard text-blue-600 text-2xl"></i>
+          <span class="text-sm font-medium text-blue-700">Классы</span>
+        </a>
+        <a href="/admin/users?role=teacher" class="flex flex-col items-center gap-2 p-4 bg-green-50 hover:bg-green-100 rounded-xl transition-colors text-center">
+          <i class="fas fa-list text-green-600 text-2xl"></i>
+          <span class="text-sm font-medium text-green-700">Список учителей</span>
+        </a>
+        <a href="/admin/users?role=student" class="flex flex-col items-center gap-2 p-4 bg-orange-50 hover:bg-orange-100 rounded-xl transition-colors text-center">
+          <i class="fas fa-user-graduate text-orange-600 text-2xl"></i>
+          <span class="text-sm font-medium text-orange-700">Список учеников</span>
+        </a>
+      </div>
+
+      <!-- Summary table -->
+      <div class="mt-4 pt-4 border-t border-gray-100">
+        <h4 class="text-sm font-semibold text-gray-700 mb-3">По предметам (топ-5)</h4>
+        <div class="space-y-2">
+          <template x-for="s in (stats.grades_by_subject||[]).slice(0,5)" :key="s.subject">
+            <div class="flex items-center gap-3">
+              <span class="text-xs text-gray-600 w-28 truncate" x-text="s.subject"></span>
+              <div class="flex-1 bg-gray-100 rounded-full h-2">
+                <div class="h-2 rounded-full bg-violet-500 transition-all"
+                     :style="'width:' + (s.avg/5*100) + '%'"></div>
+              </div>
+              <span class="text-xs font-bold text-violet-700 w-8 text-right" x-text="s.avg"></span>
+            </div>
+          </template>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+document.getElementById('today-date').textContent = new Date().toLocaleDateString('ru-KZ', {weekday:'long', year:'numeric', month:'long', day:'numeric'});
+
+function adminDash() {
+  return {
+    stats: { total_students:0, total_teachers:0, avg_grade:0, attendance_rate:0, grades_by_subject:[] },
+    chart: null,
+
+    async load() {
+      const r = await fetch('/api/analytics/school');
+      if (r.ok) {
+        this.stats = await r.json();
+        this.$nextTick(() => this.drawChart());
+      }
+    },
+
+    drawChart() {
+      const data = this.stats.grades_by_subject || [];
+      if (!data.length) return;
+      const ctx = document.getElementById('subjectChart');
+      if (!ctx) return;
+      if (this.chart) this.chart.destroy();
+      this.chart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: data.map(s => s.subject),
+          datasets: [{
+            label: 'Средний балл',
+            data: data.map(s => s.avg),
+            backgroundColor: 'rgba(139,92,246,0.7)',
+            borderColor: 'rgba(139,92,246,1)',
+            borderWidth: 1, borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { display: false } },
+          scales: { y: { min: 0, max: 5, ticks: { stepSize: 1 } } }
+        }
+      });
+    }
+  }
+}
+</script>
+{% endblock %}

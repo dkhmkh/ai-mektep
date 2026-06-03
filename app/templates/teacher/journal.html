@@ -1,0 +1,253 @@
+{% extends "base.html" %}
+{% block title %}Журнал — AI Mektep{% endblock %}
+{% block page_title %}Электронный журнал{% endblock %}
+
+{% block sidebar_links %}
+<a href="/teacher" class="sidebar-link text-white/70"><i class="fas fa-home w-5"></i><span x-show="sidebarOpen">Главная</span></a>
+<a href="/teacher/journal" class="sidebar-link active"><i class="fas fa-book w-5"></i><span x-show="sidebarOpen">Журнал оценок</span></a>
+<a href="/teacher/attendance" class="sidebar-link text-white/70"><i class="fas fa-calendar-check w-5"></i><span x-show="sidebarOpen">Посещаемость</span></a>
+<a href="/teacher/schedule" class="sidebar-link text-white/70"><i class="fas fa-clock w-5"></i><span x-show="sidebarOpen">Расписание</span></a>
+<a href="/teacher/ai" class="sidebar-link text-white/70"><i class="fas fa-robot w-5"></i><span x-show="sidebarOpen">AI-помощник</span></a>
+{% endblock %}
+
+{% block content %}
+<div x-data="journal()" x-init="init()">
+
+  <!-- Filters -->
+  <div class="card mb-6">
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div>
+        <label class="block text-xs font-medium text-gray-600 mb-1">Класс</label>
+        <select class="select" x-model="filters.class_id" @change="loadStudents(); loadGrades()">
+          <option value="">Выберите класс</option>
+          {% for c in classes %}
+          <option value="{{ c.id }}">{{ c.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-gray-600 mb-1">Предмет</label>
+        <select class="select" x-model="filters.subject_id" @change="loadGrades()">
+          <option value="">Все предметы</option>
+          {% for s in subjects %}
+          <option value="{{ s.id }}">{{ s.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-gray-600 mb-1">Период</label>
+        <select class="select" x-model="filters.period" @change="loadGrades()">
+          <option value="">Все периоды</option>
+          <option>Q1</option><option>Q2</option><option>Q3</option><option>Q4</option>
+        </select>
+      </div>
+      <div class="flex items-end">
+        <button @click="showAdd = true" class="btn-primary w-full">
+          <i class="fas fa-plus mr-2"></i>Выставить оценку
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Grades Table -->
+  <div class="card">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-semibold text-gray-800">Оценки</h3>
+      <span class="text-sm text-gray-500" x-text="grades.length + ' записей'"></span>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="border-b-2 border-gray-100">
+            <th class="text-left py-3 px-3 text-gray-600 font-semibold">Ученик</th>
+            <th class="text-left py-3 px-3 text-gray-600 font-semibold">Предмет</th>
+            <th class="text-center py-3 px-3 text-gray-600 font-semibold">Оценка</th>
+            <th class="text-left py-3 px-3 text-gray-600 font-semibold">Тип</th>
+            <th class="text-left py-3 px-3 text-gray-600 font-semibold">Период</th>
+            <th class="text-left py-3 px-3 text-gray-600 font-semibold">Дата</th>
+            <th class="text-left py-3 px-3 text-gray-600 font-semibold">Комментарий</th>
+            <th class="py-3 px-3"></th>
+          </tr>
+        </thead>
+        <tbody>
+          <template x-for="g in grades" :key="g.id">
+            <tr class="border-b border-gray-50 hover:bg-gray-50 transition-colors">
+              <td class="py-2.5 px-3 font-medium text-gray-800" x-text="g.student_name"></td>
+              <td class="py-2.5 px-3 text-gray-600" x-text="g.subject_name"></td>
+              <td class="py-2.5 px-3 text-center">
+                <span class="text-lg font-bold" :class="gradeColor(g.value)" x-text="g.value"></span>
+              </td>
+              <td class="py-2.5 px-3">
+                <span class="badge" :class="typeClass(g.grade_type)" x-text="typeLabel(g.grade_type)"></span>
+              </td>
+              <td class="py-2.5 px-3 text-gray-500" x-text="g.period"></td>
+              <td class="py-2.5 px-3 text-gray-400 text-xs" x-text="fmtDate(g.date)"></td>
+              <td class="py-2.5 px-3 text-gray-500 text-xs max-w-[150px] truncate" x-text="g.comment || '—'"></td>
+              <td class="py-2.5 px-3">
+                <button @click="deleteGrade(g.id)" class="text-red-400 hover:text-red-600 text-xs">
+                  <i class="fas fa-trash"></i>
+                </button>
+              </td>
+            </tr>
+          </template>
+          <tr x-show="grades.length === 0 && !loading">
+            <td colspan="8" class="py-8 text-center text-gray-400">
+              <i class="fas fa-book-open text-3xl mb-2 block"></i>
+              Выберите класс и предмет
+            </td>
+          </tr>
+          <tr x-show="loading">
+            <td colspan="8" class="py-6 text-center text-gray-400">
+              <i class="fas fa-spinner fa-spin mr-2"></i>Загрузка...
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Add Grade Modal -->
+  <div x-show="showAdd" x-cloak class="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
+      <div class="flex items-center justify-between mb-5">
+        <h3 class="text-lg font-semibold text-gray-800">Выставить оценку</h3>
+        <button @click="showAdd = false" class="text-gray-400 hover:text-gray-600">
+          <i class="fas fa-times text-xl"></i>
+        </button>
+      </div>
+      <div class="space-y-4">
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Класс</label>
+          <select class="select" x-model="form.class_id" @change="loadStudents()">
+            <option value="">Выберите класс</option>
+            {% for c in classes %}
+            <option value="{{ c.id }}">{{ c.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Ученик</label>
+          <select class="select" x-model="form.student_id">
+            <option value="">Выберите ученика</option>
+            <template x-for="s in students" :key="s.id">
+              <option :value="s.id" x-text="s.full_name"></option>
+            </template>
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Предмет</label>
+          <select class="select" x-model="form.subject_id">
+            <option value="">Выберите предмет</option>
+            {% for s in subjects %}
+            <option value="{{ s.id }}">{{ s.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Оценка</label>
+            <select class="select" x-model="form.value">
+              <option>5</option><option>4</option><option>3</option><option>2</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Тип</label>
+            <select class="select" x-model="form.grade_type">
+              <option value="current">Текущая</option>
+              <option value="control">Контрольная</option>
+              <option value="test">Тест</option>
+              <option value="quarter">Четверть</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Период</label>
+            <select class="select" x-model="form.period">
+              <option>Q1</option><option>Q2</option><option>Q3</option><option>Q4</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Комментарий</label>
+          <input type="text" class="input" x-model="form.comment" placeholder="Необязательно"/>
+        </div>
+        <div class="flex gap-3 pt-2">
+          <button @click="saveGrade()" class="btn-primary flex-1">Сохранить</button>
+          <button @click="showAdd = false" class="btn-secondary flex-1">Отмена</button>
+        </div>
+        <p x-show="saveMsg" class="text-sm text-green-600 text-center" x-text="saveMsg"></p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+function journal() {
+  return {
+    grades: [], students: [], loading: false, showAdd: false, saveMsg: '',
+    filters: { class_id: '', subject_id: '', period: '' },
+    form: { class_id: '', student_id: '', subject_id: '', value: '5', grade_type: 'current', period: 'Q1', comment: '' },
+
+    async init() { },
+
+    async loadGrades() {
+      if (!this.filters.class_id) return;
+      this.loading = true;
+      let url = `/api/grades?class_id=${this.filters.class_id}`;
+      if (this.filters.subject_id) url += `&subject_id=${this.filters.subject_id}`;
+      if (this.filters.period) url += `&period=${this.filters.period}`;
+      const r = await fetch(url);
+      if (r.ok) this.grades = await r.json();
+      this.loading = false;
+    },
+
+    async loadStudents() {
+      const cid = this.form.class_id || this.filters.class_id;
+      if (!cid) return;
+      const r = await fetch(`/api/grades/students/class/${cid}`);
+      if (r.ok) this.students = await r.json();
+    },
+
+    async saveGrade() {
+      const body = {
+        student_id: parseInt(this.form.student_id),
+        subject_id: parseInt(this.form.subject_id),
+        value: parseFloat(this.form.value),
+        grade_type: this.form.grade_type,
+        period: this.form.period,
+        comment: this.form.comment
+      };
+      const r = await fetch('/api/grades', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+      if (r.ok) {
+        this.saveMsg = 'Оценка сохранена!';
+        await this.loadGrades();
+        setTimeout(() => { this.saveMsg = ''; this.showAdd = false; }, 1500);
+      }
+    },
+
+    async deleteGrade(id) {
+      if (!confirm('Удалить оценку?')) return;
+      await fetch(`/api/grades/${id}`, { method:'DELETE' });
+      this.grades = this.grades.filter(g => g.id !== id);
+    },
+
+    gradeColor(v) {
+      if (v >= 5) return 'text-green-600';
+      if (v >= 4) return 'text-blue-600';
+      if (v >= 3) return 'text-yellow-600';
+      return 'text-red-600';
+    },
+
+    typeLabel(t) {
+      return { current:'Текущая', control:'Контрольная', test:'Тест', quarter:'Четверть' }[t] || t;
+    },
+
+    typeClass(t) {
+      return { current:'bg-gray-100 text-gray-700', control:'bg-red-100 text-red-700',
+               test:'bg-blue-100 text-blue-700', quarter:'bg-purple-100 text-purple-700' }[t] || 'bg-gray-100 text-gray-700';
+    },
+
+    fmtDate(d) { return d ? new Date(d).toLocaleDateString('ru-KZ') : ''; }
+  }
+}
+</script>
+{% endblock %}
